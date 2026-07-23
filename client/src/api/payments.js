@@ -1,9 +1,13 @@
 import { api } from "./axios";
 
-export function getEsewaPayload(orderId) {
-  return api.get(`/api/payments/${orderId}/esewa-payload`);
+export function initiateKhaltiPayment(orderId) {
+  return api.post(`/api/payments/${orderId}/khalti-initiate`);
 }
 
-export function verifyPaymentV2(decodedResponse) {
-  return api.post(`/api/payments/verify`, decodedResponse);
+export function verifyKhaltiPayment(pidx) {
+  return api.post(`/api/payments/verify`, { pidx });
+}
+
+export function myTransactions() {
+  return api.get(`/api/payments/history/my`);
 }

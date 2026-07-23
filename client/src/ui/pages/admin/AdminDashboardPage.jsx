@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useNavigate, NavLink } from "react-router-dom";
 import { getStats } from "../../../api/dashboard";
 
 export default function AdminDashboardPage() {
@@ -25,7 +26,9 @@ export default function AdminDashboardPage() {
   if (!stats) return <div className="text-sm text-gray-600">No data.</div>;
 
   return (
+    
     <div className="space-y-4">
+      
       <h1 className="text-lg font-semibold">Dashboard</h1>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <div className="rounded border p-3">

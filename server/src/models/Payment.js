@@ -14,10 +14,13 @@ const paymentSchema = new mongoose.Schema(
       enum: ["Pending", "Completed", "Failed"],
       default: "Pending",
     },
-    payment_method: { type: String, default: "Mock Payment" },
+    payment_method: { type: String, default: "Khalti" },
     paid_at: { type: Date, default: null },
+    // Khalti ePayment (KPG-2) identifiers
+    khalti_pidx: { type: String, default: null },
+    khalti_transaction_id: { type: String, default: null },
   },
-  { timestamps: false },
+  { timestamps: { createdAt: "created_at", updatedAt: "updated_at" } },
 );
 
 module.exports = mongoose.model("Payment", paymentSchema);

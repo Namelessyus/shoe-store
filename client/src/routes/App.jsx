@@ -12,6 +12,7 @@ import CheckoutPage from "../ui/pages/customer/CheckoutPage";
 import PaymentPage from "../ui/pages/customer/PaymentPage";
 import PaymentResultPage from "../ui/pages/customer/PaymentResultPage";
 import OrdersPage from "../ui/pages/customer/OrdersPage";
+import TransactionHistoryPage from "../ui/pages/customer/TransactionHistoryPage";
 import OrderDetailPage from "../ui/pages/customer/OrderDetailPage";
 import ProfilePage from "../ui/pages/customer/ProfilePage";
 import AdminDashboardPage from "../ui/pages/admin/AdminDashboardPage";
@@ -66,6 +67,14 @@ export default function App() {
           element={
             <RequireAuth>
               <OrderDetailPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="transactions"
+          element={
+            <RequireAuth>
+              <TransactionHistoryPage />
             </RequireAuth>
           }
         />

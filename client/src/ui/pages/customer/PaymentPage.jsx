@@ -1,27 +1,42 @@
 import React, { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
-import { getEsewaPayload } from "../../../api/payments";
+import { useParams, Link } from "react-router-dom";
+import { initiateKhaltiPayment } from "../../../api/payments";
 
 export default function PaymentPage() {
   const { orderId } = useParams();
   const [payload, setPayload] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [redirecting, setRedirecting] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
+      setLoading(true);
+      setError("");
       try {
-        const res = await getEsewaPayload(orderId);
-        setPayload(res.data);
+        const res = await initiateKhaltiPayment(orderId);
+        if (!cancelled) setPayload(res.data);
       } catch (err) {
-        setError(
-          err?.response?.data?.message || "Unable to load payment details.",
-        );
+        if (!cancelled) {
+          setError(
+            err?.response?.data?.message || "Unable to load payment details.",
+          );
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [orderId]);
+
+  function goToKhalti() {
+    if (!payload?.payment_url) return;
+    setRedirecting(true);
+    window.location.href = payload.payment_url;
+  }
 
   if (loading) {
     return <div className="p-6 text-sm text-gray-600">Loading payment...</div>;
@@ -29,37 +44,41 @@ export default function PaymentPage() {
 
   if (error) {
     return (
-      <div className="p-6 rounded border bg-red-50 text-red-700">{error}</div>
+      <div className="mx-auto max-w-lg rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-700">
+        <h1 className="text-lg font-semibold">Payment Unavailable</h1>
+        <p className="mt-2">{error}</p>
+        <div className="mt-4">
+          <Link to="/orders" className="ss-link">
+            Back to Orders
+          </Link>
+        </div>
+      </div>
     );
   }
 
-  const { formUrl, fields } = payload;
-
   return (
-    <div className="mx-auto max-w-lg rounded border bg-white p-6">
-      <h1 className="text-xl font-semibold">eSewa Test Payment</h1>
+    <div className="mx-auto max-w-lg ss-card p-6">
+      <h1 className="text-xl font-semibold text-midnight">Pay with Khalti</h1>
       <div className="mt-2 text-sm text-gray-600">
         Order Total:{" "}
-        <span className="font-semibold">Rs {fields.total_amount}</span>
+        <span className="font-semibold text-midnight">
+          Rs {Number(payload?.amount ?? 0).toLocaleString()}
+        </span>
       </div>
-      <div className="mt-4 rounded border bg-blue-50 p-4 text-sm text-blue-800">
-        <p className="font-semibold">Test payment flow using eSewa sandbox.</p>
-        <p className="mt-2">
-          You will be redirected to the eSewa payment page. Use eSewa ID
-          9806800001 / password Nepal@123 / token 123456 for sandbox testing.
+      <div className="mt-4 rounded-xl border border-paleslate bg-white/60 p-4 text-sm text-midnight/80">
+        <p className="font-semibold">You'll be redirected to Khalti to complete this payment securely.</p>
+        <p className="mt-1 text-xs text-gray-600">
+          After paying, Khalti will bring you back here automatically.
         </p>
       </div>
-      <form action={formUrl} method="POST" className="mt-6">
-        {Object.entries(fields).map(([key, value]) => (
-          <input key={key} type="hidden" name={key} value={value} />
-        ))}
-        <button
-          type="submit"
-          className="mt-4 w-full rounded-2xl px-4 py-2 text-sm text-white ss-btn-primary"
-        >
-          Pay with eSewa
-        </button>
-      </form>
+      <button
+        type="button"
+        onClick={goToKhalti}
+        disabled={redirecting || !payload?.payment_url}
+        className="mt-6 w-full ss-btn-primary disabled:opacity-60"
+      >
+        {redirecting ? "Redirecting to Khalti..." : "Continue with Khalti"}
+      </button>
     </div>
   );
 }

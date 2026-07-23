@@ -17,9 +17,6 @@ export default function AdminLayout() {
             <NavLink to="/admin/orders" className={({ isActive }) => (isActive ? "font-semibold" : "text-gray-600")}>
               Orders
             </NavLink>
-            <NavLink to="/admin/inventory" className={({ isActive }) => (isActive ? "font-semibold" : "text-gray-600")}>
-              Inventory
-            </NavLink>
             <NavLink to="/admin/customers" className={({ isActive }) => (isActive ? "font-semibold" : "text-gray-600")}>
               Customers
             </NavLink>

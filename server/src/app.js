@@ -16,9 +16,6 @@ const dashboardRoutes = require("./routes/dashboard.routes");
 
 const app = express();
 
-console.log("SECRET_KEY:", JSON.stringify(process.env.ESEWA_SECRET_KEY));
-console.log("SECRET_KEY length:", process.env.ESEWA_SECRET_KEY?.length);
-
 app.use(
   cors({
     origin: process.env.CLIENT_URL || "http://localhost:5173",

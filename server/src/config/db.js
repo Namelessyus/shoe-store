@@ -8,7 +8,7 @@ async function connectDB() {
     throw new Error("Missing required env var: MONGO_URI");
   }
 
-  await mongoose.connect(process.env.MONGO_URI);
+  await mongoose.connect(process.env.MONGO_URI, { family: 4 });
 
   return mongoose.connection;
 }

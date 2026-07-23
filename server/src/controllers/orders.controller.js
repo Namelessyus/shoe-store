@@ -185,7 +185,7 @@ async function create(req, res, next) {
           order: orderDoc._id,
           amount: total,
           payment_status: "Pending",
-          payment_method: "Mock Payment",
+          payment_method: "Khalti",
           paid_at: null,
         },
       ],

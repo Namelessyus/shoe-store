@@ -1,37 +1,22 @@
 const mongoose = require("mongoose");
-const crypto = require("crypto");
 const { Order, Payment } = require("../models");
 
-const ESEWA_PRODUCT_CODE = process.env.ESEWA_PRODUCT_CODE || "EPAYTEST";
-const ESEWA_SECRET_KEY = process.env.ESEWA_SECRET_KEY || "8gBm/:&EnhH.1/q(";
-const ESEWA_FORM_URL =
-  process.env.ESEWA_FORM_URL ||
-  "https://rc-epay.esewa.com.np/api/epay/main/v2/form";
-const ESEWA_STATUS_URL =
-  process.env.ESEWA_STATUS_URL ||
-  "https://uat.esewa.com.np/api/epay/transaction/status/";
+const KHALTI_SECRET_KEY = process.env.KHALTI_SECRET_KEY;
+const KHALTI_BASE_URL =
+  process.env.KHALTI_BASE_URL || "https://dev.khalti.com/api/v2";
+const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
 
-function generateSignature(fields, signedFieldNames) {
-  const message = signedFieldNames
-    .split(",")
-    .map((key) => `${key}=${fields[key]}`)
-    .join(",");
-  return crypto
-    .createHmac("sha256", ESEWA_SECRET_KEY)
-    .update(message)
-    .digest("base64");
-}
-
-function verifyEsewaResponseSignature(decoded) {
-  if (!decoded || !decoded.signed_field_names || !decoded.signature)
-    return false;
-  const fieldNames = decoded.signed_field_names.split(",");
-  const message = fieldNames.map((key) => `${key}=${decoded[key]}`).join(",");
-  const expected = crypto
-    .createHmac("sha256", ESEWA_SECRET_KEY)
-    .update(message)
-    .digest("base64");
-  return expected === decoded.signature;
+async function khaltiRequest(path, body) {
+  const response = await fetch(`${KHALTI_BASE_URL}${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Key ${KHALTI_SECRET_KEY}`,
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({}));
+  return { ok: response.ok, status: response.status, data };
 }
 
 async function getByOrderId(req, res, next) {
@@ -98,7 +83,7 @@ async function mockPay(req, res, next) {
   }
 }
 
-async function getEsewaPayload(req, res, next) {
+async function initiateKhaltiPayment(req, res, next) {
   try {
     const orderId = req.params.orderId;
     if (!mongoose.Types.ObjectId.isValid(orderId))
@@ -109,74 +94,79 @@ async function getEsewaPayload(req, res, next) {
     if (req.user.role !== "admin" && order.user.toString() !== req.user.user_id)
       return res.status(403).json({ message: "Forbidden" });
 
-    const amount = Number(order.total_amount);
-    const taxAmount = 0;
-    const serviceCharge = 0;
-    const deliveryCharge = 0;
-    const totalAmount = amount + taxAmount + serviceCharge + deliveryCharge;
-    const transactionUuid = `${orderId}-${Date.now()}`;
-    const signedFieldNames = "total_amount,transaction_uuid,product_code";
+    const existingPayment = await Payment.findOne({ order: order._id }).lean();
+    if (existingPayment?.payment_status === "Completed")
+      return res.status(400).json({ message: "Order is already paid" });
 
-    const fields = {
-      amount: amount.toString(),
-      tax_amount: taxAmount.toString(),
-      total_amount: totalAmount.toString(),
-      transaction_uuid: transactionUuid,
-      product_code: ESEWA_PRODUCT_CODE,
-      product_service_charge: serviceCharge.toString(),
-      product_delivery_charge: deliveryCharge.toString(),
-      success_url: `${process.env.CLIENT_URL}/payment/result`,
-      failure_url: `${process.env.CLIENT_URL}/payment/result`,
-      signed_field_names: signedFieldNames,
+    const amountInPaisa = Math.round(Number(order.total_amount) * 100);
+    if (!amountInPaisa || amountInPaisa < 100)
+      return res.status(400).json({ message: "Invalid order amount" });
+
+    const shipping = order.shipping_address || {};
+    const rawPhone = String(shipping.phone || "").replace(/\D/g, "");
+    const phone = /^9\d{9}$/.test(rawPhone) ? rawPhone : "9800000000";
+
+    const payload = {
+      return_url: `${CLIENT_URL}/payment/result`,
+      website_url: CLIENT_URL,
+      amount: amountInPaisa,
+      purchase_order_id: order._id.toString(),
+      purchase_order_name: `ShoeStore Order #${order._id.toString().slice(-8)}`,
+      customer_info: {
+        name: shipping.full_name || req.user.name || "ShoeStore Customer",
+        email: req.user.email || "customer@example.com",
+        phone,
+      },
     };
 
-    const signature = generateSignature(fields, signedFieldNames);
+    const { ok, data } = await khaltiRequest("/epayment/initiate/", payload);
+
+    if (!ok || !data.pidx) {
+      return res.status(400).json({
+        message:
+          data?.detail ||
+          data?.error_key ||
+          "Unable to initiate Khalti payment",
+      });
+    }
 
     await Payment.findOneAndUpdate(
       { order: order._id },
-      { transaction_uuid: transactionUuid },
+      { khalti_pidx: data.pidx, payment_method: "Khalti" },
+      { upsert: true },
     );
 
     res.json({
-      formUrl: ESEWA_FORM_URL,
-      fields: { ...fields, signature },
+      payment_url: data.payment_url,
+      pidx: data.pidx,
+      amount: order.total_amount,
     });
   } catch (err) {
     next(err);
   }
 }
 
-async function verifyPaymentV2(req, res, next) {
+async function verifyKhaltiPayment(req, res, next) {
   const session = await mongoose.startSession();
   session.startTransaction();
   try {
-    const decoded = req.body || {};
-    const { transaction_uuid, total_amount, status } = decoded;
-
-    if (!transaction_uuid || !total_amount || !status) {
+    const { pidx } = req.body || {};
+    if (!pidx) {
       await session.abortTransaction();
       session.endSession();
-      return res
-        .status(400)
-        .json({ message: "Missing payment verification fields" });
+      return res.status(400).json({ message: "pidx is required" });
     }
 
-    if (!verifyEsewaResponseSignature(decoded)) {
+    const payment = await Payment.findOne({ khalti_pidx: pidx }).session(
+      session,
+    );
+    if (!payment) {
       await session.abortTransaction();
       session.endSession();
-      return res
-        .status(400)
-        .json({ message: "Signature mismatch — possible tampering" });
+      return res.status(404).json({ message: "Payment not found" });
     }
 
-    const orderId = transaction_uuid.split("-")[0];
-    if (!mongoose.Types.ObjectId.isValid(orderId)) {
-      await session.abortTransaction();
-      session.endSession();
-      return res.status(400).json({ message: "Invalid order id" });
-    }
-
-    const order = await Order.findById(orderId).session(session);
+    const order = await Order.findById(payment.order).session(session);
     if (!order) {
       await session.abortTransaction();
       session.endSession();
@@ -191,28 +181,36 @@ async function verifyPaymentV2(req, res, next) {
       return res.status(403).json({ message: "Forbidden" });
     }
 
-    const statusUrl = `${ESEWA_STATUS_URL}?product_code=${ESEWA_PRODUCT_CODE}&total_amount=${total_amount}&transaction_uuid=${transaction_uuid}`;
-    const response = await fetch(statusUrl);
-    const statusData = await response.json();
+    const { ok, data } = await khaltiRequest("/epayment/lookup/", { pidx });
 
-    if (statusData.status !== "COMPLETE") {
+    if (!ok) {
       await session.abortTransaction();
       session.endSession();
+      return res
+        .status(400)
+        .json({ message: data?.detail || "Unable to verify payment" });
+    }
+
+    const inProgressStatuses = ["Pending", "Initiated"];
+
+    if (data.status !== "Completed") {
+      payment.payment_status = inProgressStatuses.includes(data.status)
+        ? "Pending"
+        : "Failed";
+      await payment.save({ session });
+      await session.commitTransaction();
+      session.endSession();
       return res.status(400).json({
-        message: `eSewa payment status: ${statusData.status || "UNKNOWN"}`,
+        message: `Khalti payment status: ${data.status || "Unknown"}`,
       });
     }
 
-    await Payment.findOneAndUpdate(
-      { order: order._id },
-      {
-        payment_status: "Completed",
-        paid_at: new Date(),
-        payment_method: "eSewa",
-        esewa_ref_id: statusData.refId || null,
-      },
-      { session },
-    );
+    payment.payment_status = "Completed";
+    payment.paid_at = new Date();
+    payment.payment_method = "Khalti";
+    payment.khalti_transaction_id = data.transaction_id || null;
+    await payment.save({ session });
+
     if (order.status === "Pending") {
       order.status = "Processed";
       await order.save({ session });
@@ -228,9 +226,42 @@ async function verifyPaymentV2(req, res, next) {
   }
 }
 
+async function myTransactions(req, res, next) {
+  try {
+    const orders = await Order.find({ user: req.user.user_id })
+      .select("_id")
+      .lean();
+    const orderIds = orders.map((o) => o._id);
+
+    const payments = await Payment.find({ order: { $in: orderIds } })
+      .sort({ created_at: -1 })
+      .populate({ path: "order", select: "total_amount status order_date" })
+      .lean();
+
+    res.json({
+      transactions: payments.map((p) => ({
+        transaction_id: p._id.toString(),
+        order_id: p.order?._id?.toString() ?? null,
+        order_status: p.order?.status ?? null,
+        order_date: p.order?.order_date ?? null,
+        amount: p.amount,
+        payment_status: p.payment_status,
+        payment_method: p.payment_method,
+        paid_at: p.paid_at,
+        khalti_pidx: p.khalti_pidx,
+        khalti_transaction_id: p.khalti_transaction_id,
+        created_at: p.created_at,
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   mockPay,
   getByOrderId,
-  getEsewaPayload,
-  verifyPaymentV2,
+  initiateKhaltiPayment,
+  verifyKhaltiPayment,
+  myTransactions,
 };

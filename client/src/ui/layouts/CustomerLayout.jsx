@@ -35,6 +35,12 @@ export default function CustomerLayout() {
                   Orders
                 </NavLink>
                 <NavLink
+                  to="/transactions"
+                  className={({ isActive }) => (isActive ? "font-semibold text-midnight" : "text-midnight/70 hover:text-midnight transition")}
+                >
+                  Transactions
+                </NavLink>
+                <NavLink
                   to="/profile"
                   className={({ isActive }) => (isActive ? "font-semibold text-midnight" : "text-midnight/70 hover:text-midnight transition")}
                 >
@@ -67,7 +73,8 @@ export default function CustomerLayout() {
       </main>
       <footer className="border-t border-paleslate bg-white/70 backdrop-blur-sm mt-auto">
         <div className="mx-auto max-w-6xl px-4 py-6 text-xs text-gray-600">
-          © {new Date().getFullYear()} ShoeStore • Built with the ShoeStore palette
+          © {new Date().getFullYear()} ShoeStore 
+          
         </div>
       </footer>
       <CartSidebar />

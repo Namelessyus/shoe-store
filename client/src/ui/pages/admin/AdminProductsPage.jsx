@@ -19,6 +19,7 @@ export default function AdminProductsPage() {
   const [error, setError] = useState("");
   const [form, setForm] = useState({ name: "", description: "", price: "", stock: "", category_id: "" });
   const [image, setImage] = useState(null);
+  const [editingId, setEditingId] = useState(null);
 
   async function refresh() {
     setLoading(true);
@@ -38,19 +39,41 @@ export default function AdminProductsPage() {
     listCategories().then((res) => setCategories(res.data.categories || [])).catch(() => setCategories([]));
   }, []);
 
-  async function onCreate(e) {
-    e.preventDefault();
-    setError("");
-    try {
-      const fd = toFormData({ ...form, image });
+async function onSubmit(e) {
+  e.preventDefault();
+
+  setError("");
+
+  try {
+    const fd = toFormData({
+      ...form,
+      image,
+    });
+
+    if (editingId) {
+      await updateProduct(editingId, fd);
+    } else {
       await createProduct(fd);
-      setForm({ name: "", description: "", price: "", stock: "", category_id: "" });
-      setImage(null);
-      await refresh();
-    } catch (e2) {
-      setError(e2?.response?.data?.message || "Create failed");
     }
+
+    setEditingId(null);
+
+    setForm({
+      name: "",
+      description: "",
+      price: "",
+      stock: "",
+      category_id: "",
+    });
+
+    setImage(null);
+
+    await refresh();
+
+  } catch (err) {
+    setError(err?.response?.data?.message || "Operation failed");
   }
+}
 
   async function onDeactivate(id) {
     if (!confirm("Deactivate this product?")) return;
@@ -77,7 +100,7 @@ export default function AdminProductsPage() {
   return (
     <div className="space-y-4">
       <h1 className="text-lg font-semibold">Products</h1>
-      <form onSubmit={onCreate} className="rounded border p-4 space-y-3">
+      <form onSubmit={onSubmit} className="rounded border p-4 space-y-3">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div>
             <label className="text-xs text-gray-600">Name</label>
@@ -111,7 +134,30 @@ export default function AdminProductsPage() {
             <input className="mt-1 w-full rounded border bg-white px-3 py-2 text-sm" type="file" accept="image/*" onChange={(e) => setImage(e.target.files?.[0] || null)} />
           </div>
         </div>
-        <button className="rounded-2xl px-4 py-2 text-sm text-white ss-btn-primary">Add Product</button>
+        <button className="rounded-2xl px-4 py-2 text-sm text-white ss-btn-primary">
+          {editingId ? "Update Product" : "Add Product"}
+        </button>
+        {editingId && (
+          <button
+            type="button"
+            onClick={() => {
+              setEditingId(null);
+
+              setForm({
+                name: "",
+                description: "",
+                price: "",
+                stock: "",
+                category_id: "",
+              });
+
+              setImage(null);
+            }}
+            className="ml-3 rounded border px-4 py-2"
+          >
+            Cancel
+          </button>
+        )}
         {error ? <div className="mt-2 text-sm text-red-700">{error}</div> : null}
       </form>
 
@@ -150,13 +196,33 @@ export default function AdminProductsPage() {
                     />
                   </td>
                   <td className="p-3">{p.is_active ? "Active" : "Inactive"}</td>
-                  <td className="p-3">
-                    {p.is_active ? (
-                      <button onClick={() => onDeactivate(p.product_id)} className="text-sm text-red-600">
+                  <td className="p-3 space-x-3">
+                    <button
+                      className="text-blue-600"
+                      onClick={() => {
+                        setEditingId(p.product_id);
+
+                        setForm({
+                          name: p.name,
+                          description: p.description,
+                          price: p.price,
+                          stock: p.stock,
+                          category_id: p.category_id,
+                        });
+
+                        setImage(null);
+                      }}
+                    >
+                      Edit
+                    </button>
+
+                    {p.is_active && (
+                      <button
+                        className="text-red-600"
+                        onClick={() => onDeactivate(p.product_id)}
+                      >
                         Deactivate
                       </button>
-                    ) : (
-                      <span className="text-xs text-gray-500">—</span>
                     )}
                   </td>
                 </tr>
