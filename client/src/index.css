@@ -1,0 +1,57 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: #f7ece1;
+  color: #242038;
+}
+
+@layer components {
+  .ss-card {
+    @apply rounded-2xl border border-paleslate bg-white/70 backdrop-blur-sm;
+  }
+  .ss-btn {
+    @apply rounded-xl px-4 py-2 text-sm font-semibold transition-all duration-200;
+  }
+  .ss-btn-primary {
+    background-image: linear-gradient(135deg, #242038 0%, #725ac1 55%, #8d86c9 100%);
+    @apply ss-btn text-white shadow-sm hover:brightness-110 active:scale-[0.99];
+  }
+  .ss-btn-outline {
+    @apply ss-btn border border-paleslate bg-white/60 text-midnight hover:bg-white;
+  }
+  .ss-link {
+    @apply font-semibold text-slateblue hover:underline;
+  }
+  .ss-hero {
+    background-size: 200% 200%;
+    animation: gradient-x 10s ease infinite;
+  }
+}
+
+@keyframes gradient-x {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes floaty {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
